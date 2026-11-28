@@ -113,6 +113,54 @@ describe('Upload Configuration Docs', () => {
     });
   });
 
+  it('should call validate with the settings and the attachments before uploading', async () => {
+    warnUploadOverwrite.preUploadDoc.returns(true);
+    insertOrReplace.returns(Promise.resolve());
+    const attachments = { 'greatCompany.png': {} };
+    attachmentsFromDir.returns(attachments);
+    const validate = sinon.stub().returns({ valid: true });
+    const rewireWith = {
+      fs,
+      pouch,
+      attachmentsFromDir,
+      warnUploadOverwrite,
+      insertOrReplace
+    };
+
+    return uploadConfigurationDocs.__with__(rewireWith)(async () => {
+      await uploadConfigurationDocs(
+        'path/configuration.json', 'path/configuration', 'configurationDoc', undefined, validate
+      );
+
+      expect(validate).to.have.been.calledOnceWithExactly(configuration, attachments);
+      expect(insertOrReplace.called).to.be.true;
+    });
+  });
+
+  it('should not upload when validate returns an error', async () => {
+    attachmentsFromDir.returns({});
+    const validate = sinon.stub().returns({ valid: false, error: '"title" is required' });
+    const rewireWith = {
+      fs,
+      pouch,
+      attachmentsFromDir,
+      warnUploadOverwrite,
+      insertOrReplace
+    };
+
+    return uploadConfigurationDocs.__with__(rewireWith)(async () => {
+      await expect(uploadConfigurationDocs(
+        'path/configuration.json', 'path/configuration', 'configurationDoc', undefined, validate
+      )).to.be.rejectedWith(
+        'Invalid configurationDoc configuration in path/configuration.json: "title" is required'
+      );
+
+      expect(pouch.called).to.be.false;
+      expect(warnUploadOverwrite.preUploadDoc.called).to.be.false;
+      expect(insertOrReplace.called).to.be.false;
+    });
+  });
+
   it('should warn when paths no provided', async () => {
     fs.exists = () => false;
     const rewireWith = {
